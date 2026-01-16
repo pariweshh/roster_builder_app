@@ -1,0 +1,244 @@
+generator client {
+    provider = "prisma-client-js"
+    output   = "../node_modules/.prisma/client"
+}
+
+datasource db {
+    provider = "postgresql"
+}
+
+// ============================================
+// MANAGER (User who manages stores)
+// ============================================
+model Manager {
+    id        String  @id @default(uuid())
+    email     String  @unique
+    password  String
+    firstName String  @map("first_name")
+    lastName  String  @map("last_name")
+    phone     String?
+
+    createdAt DateTime @default(now()) @map("created_at")
+    updatedAt DateTime @updatedAt @map("updated_at")
+
+    stores Store[]
+
+    @@map("managers")
+}
+
+// ============================================
+// STORE
+// ============================================
+model Store {
+    id       String  @id @default(uuid())
+    name     String
+    address  String?
+    city     String?
+    state    String?
+    postcode String?
+    phone    String?
+
+    weeklyBudgetHours Float @default(0) @map("weekly_budget_hours")
+
+    createdAt DateTime @default(now()) @map("created_at")
+    updatedAt DateTime @updatedAt @map("updated_at")
+
+    managerId String  @map("manager_id")
+    manager   Manager @relation(fields: [managerId], references: [id], onDelete: Cascade)
+
+    employees Employee[]
+    budgets   StoreDailyBudget[]
+    rosters   Roster[]
+
+    @@map("stores")
+}
+
+// ============================================
+// STORE DAILY BUDGET
+// ============================================
+model StoreDailyBudget {
+    id            String    @id @default(uuid())
+    dayOfWeek     DayOfWeek @map("day_of_week")
+    budgetedHours Float     @map("budgeted_hours")
+
+    createdAt DateTime @default(now()) @map("created_at")
+    updatedAt DateTime @updatedAt @map("updated_at")
+
+    storeId String @map("store_id")
+    store   Store  @relation(fields: [storeId], references: [id], onDelete: Cascade)
+
+    @@unique([storeId, dayOfWeek])
+    @@map("store_daily_budgets")
+}
+
+// ============================================
+// EMPLOYEE
+// ============================================
+model Employee {
+    id        String  @id @default(uuid())
+    firstName String  @map("first_name")
+    lastName  String  @map("last_name")
+    email     String?
+    phone     String
+
+    role EmployeeRole
+
+    contractHours Float   @map("contract_hours")
+    priority      Int     @default(3) @db.SmallInt
+    isActive      Boolean @default(true) @map("is_active")
+
+    createdAt DateTime @default(now()) @map("created_at")
+    updatedAt DateTime @updatedAt @map("updated_at")
+
+    storeId String @map("store_id")
+    store   Store  @relation(fields: [storeId], references: [id], onDelete: Cascade)
+
+    availabilities EmployeeAvailability[]
+    shifts         Shift[]
+    coveredShifts  Shift[]                @relation("CoveredByEmployee")
+    sickLeaves     ShiftHistory[]         @relation("SickEmployee")
+    coverHistory   ShiftHistory[]         @relation("CoverEmployee")
+
+    @@map("employees")
+}
+
+// ============================================
+// EMPLOYEE AVAILABILITY
+// ============================================
+model EmployeeAvailability {
+    id          String    @id @default(uuid())
+    dayOfWeek   DayOfWeek @map("day_of_week")
+    startTime   String    @map("start_time") @db.VarChar(5)
+    endTime     String    @map("end_time") @db.VarChar(5)
+    isAvailable Boolean   @default(true) @map("is_available")
+
+    createdAt DateTime @default(now()) @map("created_at")
+    updatedAt DateTime @updatedAt @map("updated_at")
+
+    employeeId String   @map("employee_id")
+    employee   Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+
+    @@unique([employeeId, dayOfWeek])
+    @@map("employee_availabilities")
+}
+
+// ============================================
+// ROSTER (Weekly Schedule)
+// ============================================
+model Roster {
+    id            String       @id @default(uuid())
+    weekStartDate DateTime     @map("week_start_date") @db.Date
+    fortnightWeek Int          @default(1) @map("fortnight_week") @db.SmallInt
+    status        RosterStatus @default(DRAFT)
+
+    totalBudgetedHours  Float    @default(0) @map("total_budgeted_hours")
+    totalScheduledHours Float    @default(0) @map("total_scheduled_hours")
+    warnings            String[] @default([])
+
+    createdAt   DateTime  @default(now()) @map("created_at")
+    updatedAt   DateTime  @updatedAt @map("updated_at")
+    publishedAt DateTime? @map("published_at")
+
+    storeId String @map("store_id")
+    store   Store  @relation(fields: [storeId], references: [id], onDelete: Cascade)
+
+    shifts Shift[]
+
+    @@unique([storeId, weekStartDate])
+    @@map("rosters")
+}
+
+// ============================================
+// SHIFT
+// ============================================
+model Shift {
+    id        String      @id @default(uuid())
+    date      DateTime    @db.Date
+    startTime String      @map("start_time") @db.VarChar(5)
+    endTime   String      @map("end_time") @db.VarChar(5)
+    hours     Float
+    status    ShiftStatus @default(SCHEDULED)
+    notes     String?
+
+    createdAt DateTime @default(now()) @map("created_at")
+    updatedAt DateTime @updatedAt @map("updated_at")
+
+    rosterId String @map("roster_id")
+    roster   Roster @relation(fields: [rosterId], references: [id], onDelete: Cascade)
+
+    employeeId String   @map("employee_id")
+    employee   Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+
+    coveredById String?   @map("covered_by_id")
+    coveredBy   Employee? @relation("CoveredByEmployee", fields: [coveredById], references: [id], onDelete: SetNull)
+
+    history ShiftHistory[]
+
+    @@map("shifts")
+}
+
+// ============================================
+// SHIFT HISTORY
+// ============================================
+model ShiftHistory {
+    id           String             @id @default(uuid())
+    action       ShiftHistoryAction
+    description  String?
+    previousData Json?              @map("previous_data")
+    newData      Json?              @map("new_data")
+    createdAt    DateTime           @default(now()) @map("created_at")
+
+    shiftId String @map("shift_id")
+    shift   Shift  @relation(fields: [shiftId], references: [id], onDelete: Cascade)
+
+    sickEmployeeId String?   @map("sick_employee_id")
+    sickEmployee   Employee? @relation("SickEmployee", fields: [sickEmployeeId], references: [id], onDelete: SetNull)
+
+    coverEmployeeId String?   @map("cover_employee_id")
+    coverEmployee   Employee? @relation("CoverEmployee", fields: [coverEmployeeId], references: [id], onDelete: SetNull)
+
+    @@map("shift_history")
+}
+
+// ============================================
+// ENUMS
+// ============================================
+
+enum DayOfWeek {
+    MONDAY
+    TUESDAY
+    WEDNESDAY
+    THURSDAY
+    FRIDAY
+    SATURDAY
+    SUNDAY
+}
+
+enum EmployeeRole {
+    STORE_ASSISTANT
+    PERMANENT_SHIFT_MANAGER
+    ASSISTANT_STORE_MANAGER
+    STORE_MANAGER
+}
+
+enum RosterStatus {
+    DRAFT
+    PUBLISHED
+    ARCHIVED
+}
+
+enum ShiftStatus {
+    SCHEDULED
+    SICK
+    COVERED
+    CANCELLED
+}
+
+enum ShiftHistoryAction {
+    CREATED
+    UPDATED
+    SICK_REPORTED
+    COVERED
+    CANCELLED
+    RESTORED
+}
