@@ -4,6 +4,10 @@ import configuration from './config/configuration';
 import { PrismaModule } from './prisma/prisma.module';
 import { AuthModule } from './modules/auth/auth.module';
 import { StoreModule } from './modules/store/store.module';
+import { EmployeeModule } from './modules/employee/employee.module';
+import { RosterModule } from './modules/roster/roster.module';
+import { SickCoverModule } from './modules/sick-cover/sick-cover.module';
+import { HistoryModule } from './modules/history/history.module';
 
 @Module({
   imports: [
@@ -17,6 +21,10 @@ import { StoreModule } from './modules/store/store.module';
     PrismaModule,
     AuthModule,
     StoreModule,
+    EmployeeModule,
+    RosterModule,
+    SickCoverModule,
+    HistoryModule,
   ],
   controllers: [],
   providers: [],
